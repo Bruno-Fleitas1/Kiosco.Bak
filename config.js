@@ -1,0 +1,9 @@
+window.CONFIG={
+  email:'kioscobak@gmail.com',
+  firebase:{
+    apiKey:'AIzaSyBiSDQWmepKODTt0uk-X-o_GOKge_yxktY',
+    authDomain:'kiosco-y-multirubo-bak.firebaseapp.com',
+    projectId:'kiosco-y-multirubo-bak',
+    appId:'1:840388161757:web:5e6bd23e5abb7c97752b34'
+  }
+};
