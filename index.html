@@ -115,7 +115,7 @@ function precio(v){
   else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
   return /^\d+(\.\d+)?$/.test(s)?Math.round(s*100)/100:NaN;
 }
-function nuevoCod(){let c;do{c='K'+(Date.now().toString(36)+Math.random().toString(36).slice(2,4)).toUpperCase()}while(buscar(c));return c}
+function nuevoCod(){let c;do{c='K'+(Date.now().toString(36).slice(-4)+Math.random().toString(36).slice(2,4)).toUpperCase()}while(buscar(c));return c}
 
 /* Guardado: IndexedDB y copia en localStorage */
 const tx=(m,f)=>new Promise((ok,no)=>{const t=idb.transaction('s',m),r=f(t.objectStore('s'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=no});
@@ -265,16 +265,31 @@ $('revisar').onclick=()=>{
 };
 
 /* Cámara */
-let lector=null;
-const zx=()=>window.ZXing?new ZXing.BrowserMultiFormatReader():null;
-function cerrar(){lector?.reset();lector=null;$('visor').hidden=true}
-function leido(t){cerrar();aviso('');$('q').value=t;consultar()}
+let lector=null, flujo=null, turno=0;
+const zx=()=>window.ZXing?new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.TRY_HARDER,true]])):null;
+function cerrar(){turno++;lector?.reset();lector=null;flujo?.getTracks().forEach(t=>t.stop());flujo=null;$('video').srcObject=null;$('visor').hidden=true}
+function leido(t){cerrar();navigator.vibrate?.(100);aviso('');$('q').value=t;consultar()}
+const video={facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}};
 $('cam').onclick=async()=>{
-  cerrar();lector=zx();
-  if(!lector)return aviso('No cargó el lector de códigos. Revisá tu conexión y recargá.');
-  $('visor').hidden=false;
-  try{await lector.decodeFromConstraints({video:{facingMode:'environment'}},$('video'),r=>{if(r&&lector)leido(r.getText())})}
-  catch(e){cerrar();aviso('No se pudo abrir la cámara. Aceptá el permiso o usá “Leer desde una foto”.')}
+  cerrar();const yo=turno;$('visor').hidden=false;
+  aviso('Poné el código horizontal, ocupando casi todo el ancho, a unos 15 cm.');
+  try{
+    if('BarcodeDetector'in window){
+      const s=await navigator.mediaDevices.getUserMedia({video});
+      if(yo!==turno)return s.getTracks().forEach(t=>t.stop());
+      flujo=s;const v=$('video');v.srcObject=s;await v.play();
+      s.getVideoTracks()[0].applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+      const d=new BarcodeDetector();
+      while(yo===turno){
+        const r=await d.detect(v).catch(()=>[]);
+        if(r.length&&yo===turno)return leido(r[0].rawValue);
+        await new Promise(ok=>setTimeout(ok,150));
+      }
+    }else{
+      lector=zx();
+      await lector.decodeFromConstraints({video},$('video'),r=>{if(r&&yo===turno)leido(r.getText())});
+    }
+  }catch(e){cerrar();aviso('No se pudo usar la cámara. Revisá el permiso o usá “Leer desde una foto”.')}
 };
 $('parar').onclick=cerrar;
 $('foto').onchange=async e=>{
